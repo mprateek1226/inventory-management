@@ -1,42 +1,44 @@
 <template>
   <div class="app">
-    <header class="top-nav">
-      <div class="nav-container">
-        <div class="logo">
-          <h1>{{ t('nav.companyName') }}</h1>
-          <span class="subtitle">{{ t('nav.subtitle') }}</span>
-        </div>
-        <nav class="nav-tabs">
-          <router-link to="/" :class="{ active: $route.path === '/' }">
-            {{ t('nav.overview') }}
-          </router-link>
-          <router-link to="/inventory" :class="{ active: $route.path === '/inventory' }">
-            {{ t('nav.inventory') }}
-          </router-link>
-          <router-link to="/orders" :class="{ active: $route.path === '/orders' }">
-            {{ t('nav.orders') }}
-          </router-link>
-          <router-link to="/spending" :class="{ active: $route.path === '/spending' }">
-            {{ t('nav.finance') }}
-          </router-link>
-          <router-link to="/demand" :class="{ active: $route.path === '/demand' }">
-            {{ t('nav.demandForecast') }}
-          </router-link>
-          <router-link to="/reports" :class="{ active: $route.path === '/reports' }">
-            Reports
-          </router-link>
-        </nav>
+    <SidebarNavigation
+      :app-name="t('nav.companyName')"
+      :subtitle="t('nav.subtitle')"
+      :routes="navRoutes"
+      :current-user="currentUser"
+      :collapsed="sidebarCollapsed"
+      :mobile-open="mobileSidebarOpen"
+      @toggle-collapse="toggleSidebar"
+      @close-mobile="mobileSidebarOpen = false"
+      @show-profile-details="showProfileDetails = true"
+      @show-tasks="showTasks = true"
+    />
+
+    <div
+      v-if="mobileSidebarOpen"
+      class="sidebar-backdrop"
+      aria-hidden="true"
+      @click="mobileSidebarOpen = false"
+    ></div>
+
+    <div class="main-wrapper" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
+      <header class="top-bar">
+        <button
+          class="mobile-nav-toggle"
+          type="button"
+          aria-label="Open navigation"
+          aria-controls="app-sidebar"
+          :aria-expanded="mobileSidebarOpen"
+          @click="mobileSidebarOpen = !mobileSidebarOpen"
+        >
+          <component :is="navIcons.Menu" />
+        </button>
         <LanguageSwitcher />
-        <ProfileMenu
-          @show-profile-details="showProfileDetails = true"
-          @show-tasks="showTasks = true"
-        />
-      </div>
-    </header>
-    <FilterBar />
-    <main class="main-content">
-      <router-view />
-    </main>
+      </header>
+      <FilterBar />
+      <main class="main-content">
+        <router-view />
+      </main>
+    </div>
 
     <ProfileDetailsModal
       :is-open="showProfileDetails"
@@ -60,7 +62,8 @@ import { api } from './api'
 import { useAuth } from './composables/useAuth'
 import { useI18n } from './composables/useI18n'
 import FilterBar from './components/FilterBar.vue'
-import ProfileMenu from './components/ProfileMenu.vue'
+import SidebarNavigation from './components/SidebarNavigation.vue'
+import { navIcons } from './utils/navIcons'
 import ProfileDetailsModal from './components/ProfileDetailsModal.vue'
 import TasksModal from './components/TasksModal.vue'
 import LanguageSwitcher from './components/LanguageSwitcher.vue'
@@ -69,7 +72,7 @@ export default {
   name: 'App',
   components: {
     FilterBar,
-    ProfileMenu,
+    SidebarNavigation,
     ProfileDetailsModal,
     TasksModal,
     LanguageSwitcher
@@ -80,6 +83,24 @@ export default {
     const showProfileDetails = ref(false)
     const showTasks = ref(false)
     const apiTasks = ref([])
+
+    const COLLAPSE_KEY = 'sidebarCollapsed'
+    const sidebarCollapsed = ref(localStorage.getItem(COLLAPSE_KEY) === 'true')
+    const mobileSidebarOpen = ref(false)
+    const toggleSidebar = () => {
+      sidebarCollapsed.value = !sidebarCollapsed.value
+      localStorage.setItem(COLLAPSE_KEY, String(sidebarCollapsed.value))
+    }
+
+    const navRoutes = computed(() => [
+      { path: '/', label: t('nav.overview'), icon: 'BarChart3' },
+      { path: '/inventory', label: t('nav.inventory'), icon: 'Package' },
+      { path: '/orders', label: t('nav.orders'), icon: 'ShoppingCart' },
+      { path: '/demand', label: t('nav.demandForecast'), icon: 'TrendingUp' },
+      { path: '/restocking', label: t('nav.restocking'), icon: 'RefreshCw' },
+      { path: '/spending', label: t('nav.finance'), icon: 'DollarSign' },
+      { path: '/reports', label: t('nav.reports'), icon: 'FileBarChart' }
+    ])
 
     // Merge mock tasks from currentUser with API tasks
     const tasks = computed(() => {
@@ -150,6 +171,12 @@ export default {
 
     return {
       t,
+      currentUser,
+      navIcons,
+      navRoutes,
+      sidebarCollapsed,
+      mobileSidebarOpen,
+      toggleSidebar,
       showProfileDetails,
       showTasks,
       tasks,
@@ -178,92 +205,82 @@ body {
 
 .app {
   display: flex;
-  flex-direction: column;
   min-height: 100vh;
+  background: #f8fafc;
 }
 
-.top-nav {
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+.main-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin-left: 250px;
+  transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.main-wrapper.sidebar-collapsed {
+  margin-left: 80px;
+}
+
+.top-bar {
   position: sticky;
   top: 0;
-  z-index: 100;
-}
-
-.nav-container {
-  max-width: 1600px;
-  margin: 0 auto;
+  z-index: 95;
+  height: 56px;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
   padding: 0 2rem;
-  height: 70px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
 }
 
-.nav-container > .nav-tabs {
-  margin-left: auto;
-  margin-right: 1rem;
+.mobile-nav-toggle {
+  display: none;
+  margin-right: auto;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #334155;
+  cursor: pointer;
 }
 
-.nav-container > .language-switcher {
-  margin-right: 1rem;
+.mobile-nav-toggle:hover {
+  background: #f8fafc;
 }
 
-.logo {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  z-index: 1999;
 }
 
-.logo h1 {
-  font-size: 1.375rem;
-  font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.025em;
+@media (max-width: 1024px) {
+  .main-wrapper,
+  .main-wrapper.sidebar-collapsed {
+    margin-left: 80px;
+  }
 }
 
-.subtitle {
-  font-size: 0.813rem;
-  color: #64748b;
-  font-weight: 400;
-  padding-left: 0.75rem;
-  border-left: 1px solid #e2e8f0;
-}
+@media (max-width: 768px) {
+  .main-wrapper,
+  .main-wrapper.sidebar-collapsed {
+    margin-left: 0;
+  }
 
-.nav-tabs {
-  display: flex;
-  gap: 0.25rem;
-}
+  .top-bar {
+    padding: 0 1rem;
+  }
 
-.nav-tabs a {
-  padding: 0.625rem 1.25rem;
-  color: #64748b;
-  text-decoration: none;
-  font-weight: 500;
-  font-size: 0.938rem;
-  border-radius: 6px;
-  transition: all 0.2s ease;
-  position: relative;
-}
-
-.nav-tabs a:hover {
-  color: #0f172a;
-  background: #f1f5f9;
-}
-
-.nav-tabs a.active {
-  color: #2563eb;
-  background: #eff6ff;
-}
-
-.nav-tabs a.active::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: #2563eb;
+  .mobile-nav-toggle {
+    display: flex;
+  }
 }
 
 .main-content {
