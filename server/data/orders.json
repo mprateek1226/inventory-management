@@ -6180,5 +6180,43 @@
     "expected_delivery": "2025-11-19T12:30:00",
     "total_value": 9125.0,
     "actual_delivery": "2025-11-18T12:30:00"
+  },
+  {
+    "id": "251",
+    "order_number": "RST-2025-0251",
+    "customer": "Internal",
+    "items": [
+      {
+        "sku": "PSU-501",
+        "name": "5V 10A Switching Power Supply",
+        "quantity": 10,
+        "unit_price": 18.99
+      }
+    ],
+    "status": "submitted",
+    "warehouse": "Internal",
+    "category": "Restocking",
+    "order_date": "2026-12-15T10:50:46.319488",
+    "expected_delivery": "2026-12-22T10:50:46.319499",
+    "total_value": 189.9
+  },
+  {
+    "id": "252",
+    "order_number": "RST-2025-0252",
+    "customer": "Internal",
+    "items": [
+      {
+        "sku": "PSU-501",
+        "name": "5V 10A Switching Power Supply",
+        "quantity": 1316,
+        "unit_price": 18.99
+      }
+    ],
+    "status": "submitted",
+    "warehouse": "Internal",
+    "category": "Restocking",
+    "order_date": "2026-12-15T10:55:45.844410",
+    "expected_delivery": "2026-12-22T10:55:45.844423",
+    "total_value": 24990.84
   }
 ]

@@ -3,6 +3,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from pydantic import BaseModel
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
+import json
+from datetime import datetime, timedelta
+import os
 
 app = FastAPI(title="Factory Inventory Management System")
 
@@ -119,6 +122,21 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RecommendRestockingRequest(BaseModel):
+    budget: float
+
+class RestockingItem(BaseModel):
+    sku: str
+    name: str
+    quantity: int
+    unit_cost: float
+    total: float
+
+class SubmitRestockingOrderRequest(BaseModel):
+    items: List[RestockingItem]
+    total_value: float
+    budget_allocated: float
 
 # API endpoints
 @app.get("/")
@@ -303,6 +321,117 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+@app.post("/api/restocking/recommend")
+def recommend_restocking_items(request: RecommendRestockingRequest):
+    """Get restocking recommendations based on budget and demand"""
+    budget = request.budget
+
+    # Create a list of items with demand, SKU, name, and cost
+    items_with_cost = []
+    for demand in demand_forecasts:
+        # Find matching inventory item by SKU
+        inventory = next((item for item in inventory_items if item["sku"] == demand["item_sku"]), None)
+        if inventory:
+            items_with_cost.append({
+                "sku": demand["item_sku"],
+                "name": demand["item_name"],
+                "forecasted_demand": demand["forecasted_demand"],
+                "unit_cost": inventory["unit_cost"],
+                "lead_time_days": demand.get("lead_time_days", 7)
+            })
+
+    # Sort by forecasted_demand descending (highest demand first)
+    items_with_cost.sort(key=lambda x: x["forecasted_demand"], reverse=True)
+
+    # Accumulate items within budget
+    recommendations = []
+    remaining_budget = budget
+
+    for item in items_with_cost:
+        if remaining_budget >= item["unit_cost"]:
+            quantity = int(remaining_budget / item["unit_cost"])
+            if quantity > 0:
+                total = quantity * item["unit_cost"]
+                recommendations.append({
+                    "sku": item["sku"],
+                    "name": item["name"],
+                    "forecasted_demand": item["forecasted_demand"],
+                    "unit_cost": item["unit_cost"],
+                    "quantity": quantity,
+                    "total": total,
+                    "lead_time_days": item["lead_time_days"]
+                })
+                remaining_budget -= total
+
+    total_cost = sum(item["total"] for item in recommendations)
+
+    return {
+        "recommendations": recommendations,
+        "total_cost": round(total_cost, 2),
+        "items_count": len(recommendations),
+        "remaining_budget": round(remaining_budget, 2)
+    }
+
+@app.post("/api/restocking/submit")
+def submit_restocking_order(request: SubmitRestockingOrderRequest):
+    """Submit a restocking order and save to orders.json"""
+    # Generate order number
+    max_id = max((int(order.get("id", 0)) for order in orders), default=0)
+    new_id = str(max_id + 1)
+    order_number = f"RST-2025-{int(new_id):04d}"
+
+    # Set dates
+    order_date = datetime.now().isoformat()
+
+    # Calculate expected delivery based on the maximum lead time among items
+    max_lead_time = 7  # Default
+    for item in request.items:
+        # Find the lead time for this item
+        demand = next((d for d in demand_forecasts if d["item_sku"] == item.sku), None)
+        if demand:
+            max_lead_time = max(max_lead_time, demand.get("lead_time_days", 7))
+
+    expected_delivery = (datetime.now() + timedelta(days=max_lead_time)).isoformat()
+
+    # Create order object
+    new_order = {
+        "id": new_id,
+        "order_number": order_number,
+        "customer": "Internal",
+        "items": [
+            {
+                "sku": item.sku,
+                "name": item.name,
+                "quantity": item.quantity,
+                "unit_price": item.unit_cost
+            }
+            for item in request.items
+        ],
+        "status": "submitted",
+        "warehouse": "Internal",
+        "category": "Restocking",
+        "order_date": order_date,
+        "expected_delivery": expected_delivery,
+        "total_value": round(request.total_value, 2)
+    }
+
+    # Append to orders list in memory
+    orders.append(new_order)
+
+    # Persist to orders.json
+    orders_file = os.path.join(os.path.dirname(__file__), "data", "orders.json")
+    try:
+        with open(orders_file, "r") as f:
+            existing_orders = json.load(f)
+        existing_orders.append(new_order)
+        with open(orders_file, "w") as f:
+            json.dump(existing_orders, f, indent=2)
+    except Exception as e:
+        # Log error but still return success since order is in memory
+        print(f"Error persisting order to file: {e}")
+
+    return new_order
 
 if __name__ == "__main__":
     import uvicorn
